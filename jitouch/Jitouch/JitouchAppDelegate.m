@@ -9,13 +9,19 @@
 #import "JitouchAppDelegate.h"
 #import "Settings.h"
 #import "Gesture.h"
-#import "CursorWindow.h"
 #import <Carbon/Carbon.h>
 #import <CoreFoundation/CFPreferences.h>
 #import "SystemPreferences.h"
 
-CursorWindow *cursorWindow;
 CGKeyCode keyMap[128]; // for dvorak support
+
+static BOOL isStandaloneBuild(void) {
+    return [[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.jitouch.Jitouch.ClassicTest"];
+}
+
+static NSString *appDisplayName(void) {
+    return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: @"Jitouch";
+}
 
 @implementation JitouchAppDelegate
 
@@ -38,16 +44,17 @@ CGKeyCode keyMap[128]; // for dvorak support
 
 - (void)showIcon {
     theMenu = [[[NSMenu alloc] initWithTitle:@"Contextual Menu"] autorelease];
-
-    if (enAll)
-        [theMenu insertItemWithTitle:@"Turn Jitouch Off" action:@selector(switchChange:) keyEquivalent:@"" atIndex:0];
-    else
-        [theMenu insertItemWithTitle:@"Turn Jitouch On" action:@selector(switchChange:) keyEquivalent:@"" atIndex:0];
-
-    //[theMenu insertItem:[NSMenuItem separatorItem] atIndex:1];
-    [theMenu insertItemWithTitle:@"Open Preferences..." action:@selector(preferences:) keyEquivalent:@"" atIndex:1];
-    [theMenu insertItem:[NSMenuItem separatorItem] atIndex:2];
-    [theMenu insertItemWithTitle:@"Quit Jitouch" action:@selector(quit:) keyEquivalent:@"" atIndex:3];
+    [theMenu addItemWithTitle:[NSString stringWithFormat:@"Turn %@ Off", appDisplayName()] action:@selector(switchChange:) keyEquivalent:@""];
+    [theMenu addItemWithTitle:@"Open Preferences..." action:@selector(preferences:) keyEquivalent:@""];
+    if (isStandaloneBuild()) {
+        for (NSString *key in @[@"Show Window Gesture Icon", @"Show Character Strokes"]) {
+            NSMenuItem *item = [theMenu addItemWithTitle:key action:@selector(toggleGestureFeedback:) keyEquivalent:@""];
+            item.state = [[NSUserDefaults standardUserDefaults] boolForKey:key] ? NSControlStateValueOn : NSControlStateValueOff;
+        }
+        [theMenu addItemWithTitle:@"Check Permissions…" action:@selector(showPermissionStatus:) keyEquivalent:@""];
+    }
+    [theMenu addItem:[NSMenuItem separatorItem]];
+    [theMenu addItemWithTitle:[NSString stringWithFormat:@"Quit %@", appDisplayName()] action:@selector(quit:) keyEquivalent:@""];
 
     NSStatusBar *bar = [NSStatusBar systemStatusBar];
     theItem = [bar statusItemWithLength:NSVariableStatusItemLength];
@@ -76,6 +83,23 @@ CGKeyCode keyMap[128]; // for dvorak support
 }
 
 - (void)preferences:(id)sender  {
+    if (isStandaloneBuild()) {
+        NSURL *url = [[[NSBundle mainBundle] bundleURL]
+            URLByAppendingPathComponent:@"Contents/Helpers/Jitouch Settings.app" isDirectory:YES];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
+            NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
+            [[NSWorkspace sharedWorkspace] openApplicationAtURL:url configuration:configuration
+                completionHandler:^(NSRunningApplication *application, NSError *error) {
+                    if (error) {
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            [NSApp activateIgnoringOtherApps:YES];
+                            [NSApp presentError:error];
+                        });
+                    }
+                }];
+            return;
+        }
+    }
     NSString *prefPath = [@"~/Library/PreferencePanes/Jitouch.prefPane" stringByExpandingTildeInPath];
     if (![[NSFileManager defaultManager] fileExistsAtPath:prefPath]) {
         prefPath = @"/Library/PreferencePanes/Jitouch.prefPane";
@@ -96,23 +120,25 @@ CGKeyCode keyMap[128]; // for dvorak support
 
 
 - (void)quit:(id)sender {
-    [self unloadJitouchLaunchAgent];
+    if ([[[NSBundle mainBundle] bundleIdentifier] isEqualToString:(NSString *)appID])
+        [self unloadJitouchLaunchAgent];
 
     // Quit
     [NSApp terminate: sender];
 }
 
 - (void)refreshMenu {
-    if (theItem == nil && [[settings objectForKey:@"ShowIcon"] intValue] == 1){
+    BOOL showMenu = isStandaloneBuild() || [[settings objectForKey:@"ShowIcon"] boolValue];
+    if (theItem == nil && showMenu) {
         [self showIcon];
-    } else if (theItem != nil && [[settings objectForKey:@"ShowIcon"] intValue] == 0){
+    } else if (theItem != nil && !showMenu) {
         [self hideIcon];
     }
     if (theItem) {
         if (enAll) {
-            [[theMenu itemAtIndex:0] setTitle:@"Turn Jitouch Off"];
+            [[theMenu itemAtIndex:0] setTitle:[NSString stringWithFormat:@"Turn %@ Off", appDisplayName()]];
         } else {
-            [[theMenu itemAtIndex:0] setTitle:@"Turn Jitouch On"];
+            [[theMenu itemAtIndex:0] setTitle:[NSString stringWithFormat:@"Turn %@ On", appDisplayName()]];
         }
         [self updateIconImage];
     }
@@ -125,6 +151,31 @@ CGKeyCode keyMap[128]; // for dvorak support
 
     if (!enAll)
         turnOffGestures();
+}
+
+- (void)showPermissionStatus:(id)sender {
+    BOOL accessibility = AXIsProcessTrusted();
+    BOOL inputMonitoring = CGPreflightListenEventAccess();
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    alert.messageText = @"Jitouch Permissions";
+    alert.informativeText = [NSString stringWithFormat:
+        @"Build %@\nAccessibility — %@\nInput Monitoring — %@\n\n"
+         "If gestures do not work, check System Settings › Privacy & Security for this copy of Jitouch.",
+        [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"],
+        accessibility ? @"Allowed" : @"Not allowed",
+        inputMonitoring ? @"Allowed" : @"Not allowed"];
+    [NSApp activateIgnoringOtherApps:YES];
+    [alert runModal];
+}
+
+- (void)toggleGestureFeedback:(NSMenuItem *)item {
+    BOOL enabled = item.state != NSControlStateValueOn;
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:item.title];
+    item.state = enabled ? NSControlStateValueOn : NSControlStateValueOff;
+    if ([item.title isEqualToString:@"Show Window Gesture Icon"])
+        setWindowMotionIconEnabled(enabled);
+    else
+        setCharacterStrokeFeedbackEnabled(enabled);
 }
 
 #pragma mark - Settings
@@ -178,26 +229,25 @@ void languageChanged(CFNotificationCenterRef center, void *observer, CFStringRef
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification {
     [Settings loadSettings];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults registerDefaults:@{@"Show Window Gesture Icon": @YES, @"Show Character Strokes": @YES}];
 
     [self refreshMenu];
 
     // Move this task to prefpane instead. Starting at Sierra
     //[self addJitouchToLoginItems];
 
-    cursorWindow = [[CursorWindow alloc] init];
-
     //languageChanged(NULL, NULL, NULL, NULL, NULL);
 
-    gesture = [[Gesture alloc] init];
-
-    //[self showIcon];
-
     [self checkAXAPI];
+    gesture = [[Gesture alloc] init];
+    setWindowMotionIconEnabled([defaults boolForKey:@"Show Window Gesture Icon"]);
+    setCharacterStrokeFeedbackEnabled([defaults boolForKey:@"Show Character Strokes"]);
 
     [[NSDistributedNotificationCenter defaultCenter] addObserver: self
                                                         selector: @selector(settingsUpdated:)
                                                             name: @"My Notification"
-                                                          object: @"com.jitouch.Jitouch.PrefpaneTarget"];
+                                                          object: isStandaloneBuild() ? @"com.jitouch.Jitouch.ClassicTest.Settings" : @"com.jitouch.Jitouch.PrefpaneTarget"];
 
     [[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:self selector:@selector(wokeUp:) name:NSWorkspaceDidWakeNotification object: NULL];
 
@@ -211,13 +261,6 @@ void languageChanged(CFNotificationCenterRef center, void *observer, CFStringRef
 
 - (void)reload {
     [gesture reload];
-}
-
-#pragma mark -
-
-- (void) dealloc {
-    [cursorWindow release];
-    [super dealloc];
 }
 
 @end
