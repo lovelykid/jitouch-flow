@@ -93,6 +93,7 @@
         gesturePreviewView = nil;
         [attachedWindow orderOut:self];
         [window removeChildWindow:attachedWindow];
+        [attachedWindow release];
         attachedWindow = nil;
     }
     saveRowIndex = -1;
@@ -275,7 +276,7 @@
     if ([outlineView levelForItem:item] == 0) {
         if ([[tableColumn identifier] isEqualToString:@"Gesture"]) {
             NSString *application = [item objectForKey:@"Application"];
-            NSImage *icon = [iconDict objectForKey:application];
+            NSImage *icon = [Settings iconForApplication:application path:item[@"Path"]];
             [(ImageAndTextCell *)cell setImage:icon];
         } else if ([[tableColumn identifier] isEqualToString:@"Enable"]) {
             [cell setAllowsMixedState:YES];
@@ -330,7 +331,7 @@
 
 - (void)loadActionButton {
 
-    NSString *saveTitle = [actionButton titleOfSelectedItem];
+    NSString *saveTitle = [[[actionButton titleOfSelectedItem] copy] autorelease];
     [actionButton removeAllItems];
 
     NSString *gesture = [gestureTableView titleOfSelectedItem];
@@ -413,6 +414,9 @@
 
 
 
+    if (!shortcutTextField.enabled && actionButton.numberOfItems == 1)
+        return;
+
     [[actionButton menu] addItem:[NSMenuItem separatorItem]];
     [actionButton addItemWithTitle:@"-"];
 
@@ -493,7 +497,8 @@
         [self loadGestureTableView];
 
         [self loadActionButton];
-        [actionButton selectItemWithTitle:@"-"];
+        if ([actionButton indexOfItemWithTitle:@"-"] >= 0)
+            [actionButton selectItemWithTitle:@"-"];
         [shortcutTextField setStringValue:@""];
 
         [commitButton setTitle:@"Add"];
@@ -543,7 +548,7 @@
 }
 
 - (IBAction)okUrlWindow:(id)sender {
-    [NSApp endSheet:urlWindow];
+    [urlWindow.sheetParent endSheet:urlWindow];
     openFilePath = nil;
     openURL = [urlWindowUrl stringValue];
     openURL = [openURL stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -556,23 +561,25 @@
 }
 
 - (IBAction)cancelUrlWindow:(id)sender {
-    [NSApp endSheet:urlWindow];
+    [urlWindow.sheetParent endSheet:urlWindow];
     [actionButton selectItemWithTitle:@"-"];
 
 }
 
 - (IBAction)cancelCommandSheet:(id)sender {
     [gestureTableView hidePreview];
-    CGEventTapEnable(eventKeyboard, false);
-    [NSApp endSheet:commandSheet];
+    if (eventKeyboard) CGEventTapEnable(eventKeyboard, false);
+    [commandSheet.sheetParent endSheet:commandSheet];
 
 }
 
 
 - (IBAction)commitCommandSheet:(id)sender {
+    if (![gestureTableView titleOfSelectedItem] || ![applicationButton titleOfSelectedItem])
+        return;
     [gestureTableView hidePreview];
-    CGEventTapEnable(eventKeyboard, false);
-    [NSApp endSheet:commandSheet];
+    if (eventKeyboard) CGEventTapEnable(eventKeyboard, false);
+    [commandSheet.sheetParent endSheet:commandSheet];
     NSString *newApplication = [applicationButton titleOfSelectedItem];
     NSString *newApplicationPath = [applicationButton pathOfSelectedItem];
     NSString *newGesture = [gestureTableView titleOfSelectedItem];
@@ -656,8 +663,10 @@
     }
 
     NSInteger newIndex = [commandOutlineView rowForItem:newCommand];
-    [commandOutlineView selectRowIndexes:[NSIndexSet indexSetWithIndex:newIndex] byExtendingSelection:NO];
-    [commandOutlineView scrollRowToVisible:newIndex];
+    if (newIndex >= 0) {
+        [commandOutlineView selectRowIndexes:[NSIndexSet indexSetWithIndex:newIndex] byExtendingSelection:NO];
+        [commandOutlineView scrollRowToVisible:newIndex];
+    }
 
     [newCommand release];
 
@@ -777,6 +786,7 @@
 
 - (void)tableViewSelectionDidChange:(NSNotification *)aNotification {
     [self loadActionButton];
+    [commitButton setEnabled:gestureTableView.selectedRow >= 0];
 
 }
 
@@ -834,9 +844,8 @@
     [gestureTableView willUnselect];
 }
 
-- (void)dealloc{;
+- (void)dealloc {
     [allGestures release];
-    [iconDict release];
     [super dealloc];
 }
 

@@ -12,9 +12,7 @@
 @implementation ApplicationButton
 
 - (NSString*)pathOfSelectedItem {
-    if ([self indexOfSelectedItem]-2 < 0 || [self indexOfSelectedItem]-2 >= [allAppPaths count])
-        return @"";
-    return [allAppPaths objectAtIndex:[self indexOfSelectedItem]-2];
+    return self.selectedItem.representedObject ?: @"";
 }
 
 - (void)addApplication:(NSString*)path {
@@ -35,15 +33,19 @@
         if ([displayName isEqualToString:@"RDC"])
             displayName = @"Remote Desktop Connection"; //TODO: workaround
 
-        [allApps addObject:displayName];
-        [allAppPaths addObject:path];
-
-        NSImage *icon = [[NSWorkspace sharedWorkspace] iconForFile:path];
-        [icon setSize:NSMakeSize(16, 16)];
-        [iconDict setObject:icon forKey:displayName];
-
+        if (![allApps containsObject:displayName]) {
+            [allApps addObject:displayName];
+            [allAppPaths addObject:path];
+        }
+        for (NSMenuItem *existing in self.itemArray) {
+            if ([existing.representedObject isEqual:path]) {
+                [self selectItem:existing];
+                return;
+            }
+        }
         NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:displayName action:nil keyEquivalent:@""];
-        [item setImage:icon];
+        item.representedObject = path;
+        item.image = [Settings iconForApplication:displayName path:path];
         {
             [[self menu] insertItem:item atIndex:[[[self menu] itemArray] count]-2];
             [self selectItemAtIndex:[[[self menu] itemArray] count]-3];
@@ -61,13 +63,22 @@
 
     for (NSUInteger i = 0; i<[allApps count]; i++) {
         NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:[allApps objectAtIndex:i] action:nil keyEquivalent:@""];
-        [item setImage:[iconDict objectForKey:[allApps objectAtIndex:i]]];
+        item.representedObject = [allAppPaths objectAtIndex:i];
         [[self menu] addItem:item];
         [item release];
     }
 
     [[self menu] addItem:[NSMenuItem separatorItem]];
     [self addItemWithTitle:@"Other..."];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(willOpenApplications:)
+        name:NSPopUpButtonWillPopUpNotification object:self];
+}
+
+- (void)willOpenApplications:(NSNotification *)notification {
+    for (NSMenuItem *item in self.itemArray) {
+        if (item.representedObject && !item.image)
+            item.image = [Settings iconForApplication:item.title path:item.representedObject];
+    }
 }
 
 @end

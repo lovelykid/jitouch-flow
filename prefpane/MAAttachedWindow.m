@@ -61,6 +61,7 @@
         [super setBackgroundColor:[NSColor clearColor]];
         [self setMovableByWindowBackground:NO];
         [self setExcludedFromWindowsMenu:YES];
+        [self setIgnoresMouseEvents:YES];
         [self setAlphaValue:1.0];
         [self setOpaque:NO];
         [self setHasShadow:YES];
@@ -514,7 +515,7 @@
 
 - (BOOL)canBecomeKeyWindow
 {
-    return YES;
+    return NO;
 }
 
 

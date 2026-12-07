@@ -53,7 +53,7 @@ CFMachPortRef eventTap;
         [Settings setKey:@"enAll" withInt:value];
 
         [self enUpdated];
-        if (enAll) {
+        if (enAll && !isStandaloneSettingsHost()) {
             [self loadJitouchLaunchAgent];
         }
     } else if (sender == cbShowIcon) {
@@ -245,6 +245,10 @@ static CGEventRef CGEventCallback(CGEventTapProxy proxy, CGEventType type, CGEve
 
     [scAll setSelectedSegment:enAll];
     [cbShowIcon setState:[[settings objectForKey:@"ShowIcon"] intValue]];
+    if (usesTestEnginePreferences()) {
+        [cbShowIcon setState:NSControlStateValueOn];
+        [cbShowIcon setEnabled:NO];
+    }
     [sdClickSpeed setFloatValue:0.5-clickSpeed];
     [sdSensitivity setFloatValue:stvt];
     [loggingMode selectItemWithTag:logLevel];
@@ -254,20 +258,22 @@ static CGEventRef CGEventCallback(CGEventTapProxy proxy, CGEventType type, CGEve
     [[NSDistributedNotificationCenter defaultCenter] addObserver: self
                                                         selector: @selector(settingsUpdated:)
                                                             name: @"My Notification2"
-                                                          object: @"com.jitouch.Jitouch.PrefpaneTarget2"];
+                                                          object: usesTestEnginePreferences() ? @"com.jitouch.Jitouch.ClassicTest.Engine" : @"com.jitouch.Jitouch.PrefpaneTarget2"];
 
 
-    BOOL running = [self jitouchIsRunning];
-    if (running && hasPreviousVersion) {
-        [self killAllJitouchs];
-        running = NO;
+    if (!isStandaloneSettingsHost()) {
+        if ([self jitouchIsRunning] && hasPreviousVersion)
+            [self killAllJitouchs];
+        [self addJitouchLaunchAgent];
     }
-    [self addJitouchLaunchAgent];
 
 
+    mainView = self.mainView;
     NSInteger tabIndex;
     if ([settings objectForKey:@"LastTab"] && (tabIndex=[mainTabView indexOfTabViewItemWithIdentifier:[settings objectForKey:@"LastTab"]]) != NSNotFound) {
         [mainTabView selectTabViewItemAtIndex:tabIndex];
+    } else if (isStandaloneSettingsHost()) {
+        [mainTabView selectTabViewItemWithIdentifier:@"Trackpad"];
     } else {
         CFMutableDictionaryRef matchingDict = IOServiceNameMatching("AppleUSBMultitouchDriver");
         io_registry_entry_t service = (io_registry_entry_t)IOServiceGetMatchingService(kIOMasterPortDefault, matchingDict);
@@ -278,20 +284,24 @@ static CGEventRef CGEventCallback(CGEventTapProxy proxy, CGEventType type, CGEve
         }
     }
 
-    mainView = [self mainView];
 
 }
 
 - (void)willSelect {
+    if (isStandaloneSettingsHost())
+        return;
     BOOL trusted = AXIsProcessTrustedWithOptions((CFDictionaryRef)@{(id)kAXTrustedCheckOptionPrompt: @(YES)});
 
     if (trusted && !eventKeyboard) {
         CGEventMask eventMask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
         eventKeyboard = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, 0, eventMask, CGEventCallback, NULL);
 
-        CGEventTapEnable(eventKeyboard, false);
-        CFRunLoopSourceRef runLoopSource = CFMachPortCreateRunLoopSource( kCFAllocatorDefault, eventKeyboard, 0);
-        CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, kCFRunLoopCommonModes);
+        if (eventKeyboard) {
+            CGEventTapEnable(eventKeyboard, false);
+            CFRunLoopSourceRef runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventKeyboard, 0);
+            CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, kCFRunLoopCommonModes);
+            CFRelease(runLoopSource);
+        }
     }
 }
 
@@ -302,8 +312,8 @@ static CGEventRef CGEventCallback(CGEventTapProxy proxy, CGEventType type, CGEve
 }
 
 - (void)tabView:(NSTabView *)tabView didSelectTabViewItem:(NSTabViewItem *)tabViewItem {
-    [Settings setKey:@"LastTab" with:[tabViewItem identifier]];
-    [settings setObject:[tabViewItem identifier] forKey:@"LastTab"];
+    if (mainView && tabViewItem.identifier)
+        [Settings setKey:@"LastTab" with:tabViewItem.identifier];
 }
 
 @end

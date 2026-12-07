@@ -19,6 +19,7 @@
         gesturePreviewView = nil;
         [attachedWindow orderOut:self];
         [[self window] removeChildWindow:attachedWindow];
+        [attachedWindow release];
         attachedWindow = nil;
     }
     saveRowIndex = -1;
