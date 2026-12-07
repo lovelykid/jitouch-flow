@@ -67,8 +67,12 @@ extern NSMutableArray *allAppPaths;
 
 extern CFMachPortRef eventKeyboard;
 
+BOOL isStandaloneSettingsHost(void);
+BOOL usesTestEnginePreferences(void);
 
 @interface Settings : NSObject
+
++ (NSImage *)iconForApplication:(NSString *)name path:(NSString *)path;
 
 //+ (void)loadSettings;
 + (void)noteSettingsUpdated;

@@ -55,12 +55,16 @@ BOOL isPrefPane;
 
 @implementation Settings
 
-static int notSynchronize;
+static CFStringRef preferencesDomain(void) {
+    NSString *identifier = [[NSBundle mainBundle] bundleIdentifier];
+    return identifier ? (CFStringRef)identifier : appID;
+}
 
 + (void)noteSettingsUpdated2 {
     NSAutoreleasePool *autoreleasepool = [[NSAutoreleasePool alloc] init];
+    BOOL standalone = CFEqual(preferencesDomain(), CFSTR("com.jitouch.Jitouch.ClassicTest"));
     [[NSDistributedNotificationCenter defaultCenter] postNotificationName: @"My Notification2"
-                                                                   object: @"com.jitouch.Jitouch.PrefpaneTarget2"
+                                                                   object: standalone ? @"com.jitouch.Jitouch.ClassicTest.Engine" : @"com.jitouch.Jitouch.PrefpaneTarget2"
                                                                  userInfo: @{
      @"enAll": [NSNumber numberWithInt:enAll]
      }
@@ -71,30 +75,14 @@ static int notSynchronize;
 
 + (void)setKey:(NSString*)aKey withInt:(int)aValue{
     CFNumberRef value = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &aValue);
-    CFPreferencesSetAppValue((CFStringRef)aKey, value, appID);
+    CFStringRef domain = preferencesDomain();
+    CFPreferencesSetAppValue((CFStringRef)aKey, value, domain);
     CFRelease(value);
-    if (!notSynchronize)
-        CFPreferencesAppSynchronize(appID);
+    CFPreferencesAppSynchronize(domain);
 }
 
-+ (void)setKey:(NSString*)aKey withFloat:(float)aValue{
-    CFNumberRef value = CFNumberCreate(kCFAllocatorDefault, kCFNumberFloatType, &aValue);
-    CFPreferencesSetAppValue((CFStringRef)aKey, value, appID);
-    CFRelease(value);
-    if (!notSynchronize)
-        CFPreferencesAppSynchronize(appID);
-}
-
-+ (void)setKey:(NSString*)aKey with:(id)aValue {
-    CFPropertyListRef value = (CFPropertyListRef)aValue;
-    CFPreferencesSetAppValue((CFStringRef)aKey, value, appID);
-    //CFRelease(value);
-    if (!notSynchronize)
-        CFPreferencesAppSynchronize(appID);
-}
-
-+ (void)recognitionDefault {
-    NSMutableArray *gestures1 = [[NSMutableArray alloc] init];
++ (NSArray *)defaultRecognitionCommands {
+    NSMutableArray *gestures1 = [NSMutableArray array];
     ADD_GESTURE(gestures1, @"B", @"Launch Browser");
     ADD_GESTURE(gestures1, @"F", @"Launch Finder");
     ADD_GESTURE(gestures1, @"N", @"New");
@@ -111,16 +99,11 @@ static int notSynchronize;
 
     NSDictionary *app1 = [NSDictionary dictionaryWithObjectsAndKeys:@"All Applications", @"Application", @"", @"Path", gestures1, @"Gestures", nil];
 
-    NSMutableArray *apps = [[NSMutableArray alloc] init];
-    [apps addObject:app1];
-
-    [Settings setKey:@"RecognitionCommands" with:apps];
-    [apps release];
-    [gestures1 release];
+    return @[app1];
 }
 
-+ (void)trackpadDefault {
-    NSMutableArray *gestures1 = [[NSMutableArray alloc] init];
++ (NSArray *)defaultTrackpadCommands {
+    NSMutableArray *gestures1 = [NSMutableArray array];
     ADD_GESTURE(gestures1, @"One-Fix Left-Tap", @"Previous Tab");
     ADD_GESTURE(gestures1, @"One-Fix Right-Tap", @"Next Tab");
     ADD_GESTURE(gestures1, @"One-Fix One-Slide", @"Move / Resize");
@@ -134,17 +117,11 @@ static int notSynchronize;
 
     NSDictionary *app1 = [NSDictionary dictionaryWithObjectsAndKeys:@"All Applications", @"Application", @"", @"Path", gestures1, @"Gestures", nil];
 
-    NSMutableArray *apps = [[NSMutableArray alloc] init];
-    [apps addObject:app1];
-
-    [Settings setKey:@"TrackpadCommands" with:apps];
-
-    [apps release];
-    [gestures1 release];
+    return @[app1];
 }
 
-+ (void)magicMouseDefault {
-    NSMutableArray *gestures1 = [[NSMutableArray alloc] init];
++ (NSArray *)defaultMagicMouseCommands {
+    NSMutableArray *gestures1 = [NSMutableArray array];
     ADD_GESTURE(gestures1, @"Middle-Fix Index-Near-Tap", @"Next Tab");
     ADD_GESTURE(gestures1, @"Middle-Fix Index-Far-Tap", @"Previous Tab");
     ADD_GESTURE(gestures1, @"Middle-Fix Index-Slide-Out", @"Close / Close Tab");
@@ -156,57 +133,37 @@ static int notSynchronize;
 
     NSDictionary *app1 = [NSDictionary dictionaryWithObjectsAndKeys:@"All Applications", @"Application", @"", @"Path", gestures1, @"Gestures", nil];
 
-    NSMutableArray *apps = [[NSMutableArray alloc] init];
-    [apps addObject:app1];
-    [Settings setKey:@"MagicMouseCommands" with:apps];
-    [apps release];
-    [gestures1 release];
+    return @[app1];
 }
 
-+ (void)createDefaultPlist {
-    notSynchronize = 1;
-
-    //General
-    [Settings setKey:@"enAll" withInt:1];
-    [Settings setKey:@"ClickSpeed" withFloat:0.25];
-    [Settings setKey:@"Sensitivity" withFloat:4.6666];
-    [Settings setKey:@"ShowIcon" withInt:1];
-    [Settings setKey:@"Revision" withInt:kCurrentRevision];
-    [Settings setKey:@"LogLevel" withInt:0];
-
-    //Trackpad
-    [Settings setKey:@"enTPAll" withInt:1];
-    [Settings setKey:@"Handed" withInt:0];
-
-    //Magic Mouse
-    [Settings setKey:@"enMMAll" withInt:1];
-    [Settings setKey:@"MMHanded" withInt:0];
-
-    //Recognition
-    [Settings setKey:@"enCharRegTP" withInt:0];
-    [Settings setKey:@"enCharRegMM" withInt:0];
-    [Settings setKey:@"charRegMouseButton" withInt:0];
-    [Settings setKey:@"charRegIndexRingDistance" withFloat:0.33];
-    [Settings setKey:@"enOneDrawing" withInt:0];
-    [Settings setKey:@"enTwoDrawing" withInt:1];
-
-    [Settings trackpadDefault];
-    [Settings magicMouseDefault];
-    [Settings recognitionDefault];
-
-    CFPreferencesAppSynchronize(appID);
-
-    notSynchronize = 0;
++ (NSDictionary *)defaults {
+    return @{
+        @"enAll": @1,
+        @"ClickSpeed": @0.25f,
+        @"Sensitivity": @4.6666f,
+        @"ShowIcon": @1,
+        @"Revision": @(kCurrentRevision),
+        @"LogLevel": @0,
+        @"enTPAll": @1,
+        @"Handed": @0,
+        @"enMMAll": @1,
+        @"MMHanded": @0,
+        @"enCharRegTP": @0,
+        @"enCharRegMM": @0,
+        @"enOneDrawing": @0,
+        @"enTwoDrawing": @1,
+        @"TrackpadCommands": [self defaultTrackpadCommands],
+        @"MagicMouseCommands": [self defaultMagicMouseCommands],
+        @"RecognitionCommands": [self defaultRecognitionCommands],
+    };
 }
 
 + (void)loadSettings2:(NSDictionary*)newSettings {
-    if (!newSettings)
-        return;
-
-    if (settings != newSettings) {
-        [settings release];
-        settings = [[NSMutableDictionary alloc] initWithDictionary:newSettings];
-    }
+    NSMutableDictionary *resolved = [[self defaults] mutableCopy];
+    if (newSettings)
+        [resolved addEntriesFromDictionary:newSettings];
+    [settings release];
+    settings = resolved;
 
     //General
     enAll = [[settings objectForKey:@"enAll"] intValue];
@@ -280,16 +237,21 @@ static int notSynchronize;
 }
 
 + (void)loadSettings {
-    NSString *plistPath = [@"~/Library/Preferences/com.jitouch.Jitouch.plist" stringByStandardizingPath];
-
-    NSData *plistXML = [[NSFileManager defaultManager] contentsAtPath:plistPath];
-    NSError *error = nil;
-    NSDictionary *newSettings = [NSPropertyListSerialization
-                             propertyListWithData:plistXML
-                             options:NSPropertyListMutableContainersAndLeaves
-                             format:NULL
-                             error:&error];
-    [Settings loadSettings2:newSettings];
+    CFStringRef domain = preferencesDomain();
+    NSDictionary *saved = (NSDictionary *)CFPreferencesCopyMultiple(
+        NULL, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    NSMutableDictionary *resolved = [NSMutableDictionary dictionary];
+    if (!CFEqual(domain, appID)) {
+        NSDictionary *legacy = (NSDictionary *)CFPreferencesCopyMultiple(
+            NULL, appID, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+        if (legacy)
+            [resolved addEntriesFromDictionary:legacy];
+        [legacy release];
+    }
+    if (saved)
+        [resolved addEntriesFromDictionary:saved];
+    [saved release];
+    [self loadSettings2:resolved];
 }
 
 + (void)loadSettings:(id)sender {

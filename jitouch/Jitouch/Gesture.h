@@ -16,3 +16,5 @@
 @end
 
 void turnOffGestures(void);
+void setWindowMotionIconEnabled(BOOL enabled);
+void setCharacterStrokeFeedbackEnabled(BOOL enabled);

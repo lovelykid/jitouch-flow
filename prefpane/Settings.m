@@ -63,42 +63,62 @@ CFMachPortRef eventKeyboard;
 @implementation Settings
 
 static int notSynchronize;
+static BOOL loadDefaultsInMemory;
+
+BOOL usesTestEnginePreferences(void) {
+    return [[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.jitouch.Jitouch.ClassicTest.Settings"];
+}
+
+BOOL isStandaloneSettingsHost(void) {
+    return usesTestEnginePreferences() ||
+        [[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.jitouch.local.OfficialSettings"];
+}
+
+static CFStringRef preferencesDomain(void) {
+    return usesTestEnginePreferences() ? CFSTR("com.jitouch.Jitouch.ClassicTest") : appID;
+}
 
 + (void)noteSettingsUpdated {
     [[NSDistributedNotificationCenter defaultCenter] postNotificationName: @"My Notification"
-                                                                   object: @"com.jitouch.Jitouch.PrefpaneTarget"
+                                                                   object: usesTestEnginePreferences() ? @"com.jitouch.Jitouch.ClassicTest.Settings" : @"com.jitouch.Jitouch.PrefpaneTarget"
                                                                  userInfo: settings
                                                        deliverImmediately: YES];
 }
 
 + (void)setKey:(NSString*)aKey withInt:(int)aValue{
     [settings setObject:[NSNumber numberWithInt:aValue] forKey:aKey];
+    if (loadDefaultsInMemory)
+        return;
 
     CFNumberRef value = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &aValue);
-    CFPreferencesSetAppValue((CFStringRef)aKey, value, appID);
+    CFPreferencesSetAppValue((CFStringRef)aKey, value, preferencesDomain());
     CFRelease(value);
     if (!notSynchronize)
-        CFPreferencesAppSynchronize(appID);
+        CFPreferencesAppSynchronize(preferencesDomain());
 }
 
 + (void)setKey:(NSString*)aKey withFloat:(float)aValue{
     [settings setObject:[NSNumber numberWithFloat:aValue] forKey:aKey];
+    if (loadDefaultsInMemory)
+        return;
 
     CFNumberRef value = CFNumberCreate(kCFAllocatorDefault, kCFNumberFloatType, &aValue);
-    CFPreferencesSetAppValue((CFStringRef)aKey, value, appID);
+    CFPreferencesSetAppValue((CFStringRef)aKey, value, preferencesDomain());
     CFRelease(value);
     if (!notSynchronize)
-        CFPreferencesAppSynchronize(appID);
+        CFPreferencesAppSynchronize(preferencesDomain());
 }
 
 + (void)setKey:(NSString*)aKey with:(id)aValue {
     [settings setObject:aValue forKey:aKey];
+    if (loadDefaultsInMemory)
+        return;
 
     CFPropertyListRef value = (CFPropertyListRef)aValue;
-    CFPreferencesSetAppValue((CFStringRef)aKey, value, appID);
+    CFPreferencesSetAppValue((CFStringRef)aKey, value, preferencesDomain());
     //CFRelease(value);
     if (!notSynchronize)
-        CFPreferencesAppSynchronize(appID);
+        CFPreferencesAppSynchronize(preferencesDomain());
 }
 
 // must make sure that everything is mutable
@@ -204,7 +224,8 @@ static int notSynchronize;
     [Settings magicMouseDefault];
     [Settings recognitionDefault];
 
-    CFPreferencesAppSynchronize(appID);
+    if (!loadDefaultsInMemory)
+        CFPreferencesAppSynchronize(preferencesDomain());
 
     notSynchronize = 0;
 }
@@ -323,57 +344,62 @@ static int notSynchronize;
                 }
             }
         }
-        for (NSDictionary *app in trackpadCommands) {
-            if (![[app objectForKey:@"Application"] isEqualToString:@"All Applications"] &&
-                ![allApps containsObject:[app objectForKey:@"Application"]]) {
-                [allApps addObject:[app objectForKey:@"Application"]];
-                [allAppPaths addObject:[app objectForKey:@"Path"]];
+        for (NSArray *commands in @[trackpadCommands ?: @[], magicMouseCommands ?: @[], recognitionCommands ?: @[]]) {
+            for (NSDictionary *app in commands) {
+                NSString *name = app[@"Application"];
+                if (!name.length || [name isEqualToString:@"All Applications"] || [allApps containsObject:name])
+                    continue;
+                [allApps addObject:name];
+                [allAppPaths addObject:app[@"Path"] ?: @""];
             }
         }
-        for (NSDictionary *app in magicMouseCommands) {
-            if (![[app objectForKey:@"Application"] isEqualToString:@"All Applications"] &&
-                ![allApps containsObject:[app objectForKey:@"Application"]]) {
-                [allApps addObject:[app objectForKey:@"Application"]];
-                [allAppPaths addObject:[app objectForKey:@"Path"]];
-            }
-        }
-        for (NSDictionary *app in recognitionCommands) {
-            if (![[app objectForKey:@"Application"] isEqualToString:@"All Applications"] &&
-                ![allApps containsObject:[app objectForKey:@"Application"]]) {
-                [allApps addObject:[app objectForKey:@"Application"]];
-                [allAppPaths addObject:[app objectForKey:@"Path"]];
-            }
-        }
-
 
         [iconDict release];
         iconDict = [[NSMutableDictionary alloc] init];
-
-        NSImage *icon = [NSImage imageNamed:@"NSComputer"];
-        [icon setSize:NSMakeSize(16, 16)];
-        [iconDict setObject:icon forKey:@"All Applications"];
-
-        for (NSUInteger i = 0; i<[allApps count]; i++) {
-            NSString *app = [allApps objectAtIndex:i];
-            NSString *path = [allAppPaths objectAtIndex:i];
-            if (![path isEqualToString:@""]) {
-                NSImage *icon = [[NSWorkspace sharedWorkspace] iconForFile:path];
-                [icon setSize:NSMakeSize(16, 16)];
-                [iconDict setObject:icon forKey:app];
-            } else {
-                NSImage *icon = [NSImage imageNamed:@"NSComputer"];
-                [icon setSize:NSMakeSize(16, 16)];
-                [iconDict setObject:icon forKey:app];
-            }
-        }
     }
 }
 
+
+// Only request icons for visible outline rows and applications in an open menu.
++ (NSImage *)iconForApplication:(NSString *)name path:(NSString *)path {
+    if (!name) return nil;
+    NSImage *icon = iconDict[name];
+    if (!icon) {
+        icon = path.length ? [[NSWorkspace sharedWorkspace] iconForFile:path] : [NSImage imageNamed:@"NSComputer"];
+        if (icon) {
+            icon.size = NSMakeSize(16, 16);
+            [iconDict setObject:icon forKey:name];
+        }
+    }
+    return icon;
+}
 
 + (void)loadSettings {
     [settings release];
 
     settings = [[NSMutableDictionary alloc] init];
+
+    if (isStandaloneSettingsHost()) {
+        loadDefaultsInMemory = YES;
+        [Settings createDefaultPlist];
+        loadDefaultsInMemory = NO;
+        const CFStringRef domains[] = {appID, preferencesDomain()};
+        for (NSUInteger i = 0; i < (usesTestEnginePreferences() ? 2 : 1); i++) {
+            CFDictionaryRef values = CFPreferencesCopyMultiple(NULL, domains[i],
+                kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+            if (!values)
+                continue;
+            NSDictionary *mutableValues = (NSDictionary *)CFPropertyListCreateDeepCopy(
+                kCFAllocatorDefault, values, kCFPropertyListMutableContainersAndLeaves);
+            if (mutableValues) {
+                [settings addEntriesFromDictionary:mutableValues];
+                [mutableValues release];
+            }
+            CFRelease(values);
+        }
+        [Settings readSettings];
+        return;
+    }
 
     NSString *plistPath = [@"~/Library/Preferences/com.jitouch.Jitouch.plist" stringByStandardizingPath];
     if (![[NSFileManager defaultManager] fileExistsAtPath:plistPath]) {

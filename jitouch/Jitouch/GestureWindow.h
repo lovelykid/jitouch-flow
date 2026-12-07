@@ -13,6 +13,8 @@
     GestureView *gestureView;
     NSTextField *tf;
 }
+@property(nonatomic) BOOL feedbackEnabled;
+- (void)showStrokeFeedback;
 - (void)setHintText:(const char*)str;
 - (void)addPointX:(float)x Y:(float)y;
 - (void)addRelativePointX:(float)x Y:(float)y;

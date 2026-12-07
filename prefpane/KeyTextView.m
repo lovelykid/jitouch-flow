@@ -97,11 +97,13 @@
     } else {
         UInt32 deadKeyState = 0;
         UniCharCount actualCount = 0;
-        UniChar baseChar;
+        UniChar baseChar = 0;
         TISInputSourceRef sourceRef = TISCopyCurrentKeyboardLayoutInputSource();
-        CFDataRef keyLayoutPtr = (CFDataRef)TISGetInputSourceProperty( sourceRef, kTISPropertyUnicodeKeyLayoutData);
-        CFRelease( sourceRef);
-        UCKeyTranslate( (UCKeyboardLayout*)CFDataGetBytePtr(keyLayoutPtr),
+        if (!sourceRef)
+            return;
+        CFDataRef keyLayoutPtr = (CFDataRef)TISGetInputSourceProperty(sourceRef, kTISPropertyUnicodeKeyLayoutData);
+        if (keyLayoutPtr)
+            UCKeyTranslate((const UCKeyboardLayout *)CFDataGetBytePtr(keyLayoutPtr),
                        keyCode,
                        kUCKeyActionDown,
                        0,
@@ -111,7 +113,10 @@
                        1,
                        &actualCount,
                        &baseChar);
-        chr = [[NSString stringWithFormat:@"%c", baseChar] capitalizedString];
+        CFRelease(sourceRef);
+        if (!actualCount)
+            return;
+        chr = [[NSString stringWithFormat:@"%C", baseChar] capitalizedString];
     }
 
 
@@ -130,8 +135,18 @@
 }
 
 - (void)keyDown:(NSEvent *)theEvent {
-    if (eventKeyboard)
+    if (isStandaloneSettingsHost())
+        [self handleEventKeyCode:theEvent.keyCode flags:(CGEventFlags)theEvent.modifierFlags];
+    else if (eventKeyboard)
         CGEventTapEnable(eventKeyboard, true); //in case something goes wrong
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (isStandaloneSettingsHost() && self.window.firstResponder == self) {
+        [self keyDown:event];
+        return YES;
+    }
+    return [super performKeyEquivalent:event];
 }
 
 @end

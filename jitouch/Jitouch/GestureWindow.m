@@ -20,6 +20,8 @@ static float magicMouseHeight = 800;
     NSSize size = [[NSScreen mainScreen] frame].size;
     self = [super initWithContentRect:NSMakeRect(size.width/2 - trackpadWidth/2, size.height/2 - trackpadHeight/2, trackpadWidth, trackpadHeight) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     if (self != nil) {
+        _feedbackEnabled = YES;
+        self.ignoresMouseEvents = YES;
         self.alphaValue = 1.0;
         self.opaque = NO;
         self.backgroundColor = [NSColor clearColor];
@@ -29,6 +31,18 @@ static float magicMouseHeight = 800;
     }
     return self;
 }
+- (void)setFeedbackEnabled:(BOOL)enabled {
+    _feedbackEnabled = enabled;
+    if (!enabled) [self orderOut:nil];
+}
+
+- (void)showStrokeFeedback {
+    if (!self.feedbackEnabled) return;
+    [self display];
+    self.level = NSScreenSaverWindowLevel;
+    [self orderFrontRegardless];
+}
+
 - (void)setUpWindowForTrackpad {
     NSArray *arr = [NSScreen screens];
     CGEventRef ourEvent = CGEventCreate(NULL);

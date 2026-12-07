@@ -56,15 +56,8 @@ extern BOOL isPrefPane;
 @interface Settings : NSObject
 
 + (void)loadSettings;
-//+ (void)noteSettingsUpdated;
 + (void)noteSettingsUpdated2;
 + (void)setKey:(NSString*)aKey withInt:(int)aValue;
-//+ (void)setKey:(NSString*)aKey withFloat:(float)aValue;
-+ (void)setKey:(NSString*)aKey with:(id)aValue;
-//+ (void)trackpadDefault;
-//+ (void)magicMouseDefault;
-//+ (void)recognitionDefault;
-//+ (void)createDefaultPlist;
 + (void)loadSettings:(id)sender;
 + (void)loadSettings2:(NSDictionary*)newSettings;
 

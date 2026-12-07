@@ -7,7 +7,6 @@
 
 #import <Cocoa/Cocoa.h>
 
-@class CursorWindow;
 @class Gesture;
 
 @interface JitouchAppDelegate : NSObject <NSApplicationDelegate> {
@@ -23,5 +22,4 @@
 
 @end
 
-extern CursorWindow *cursorWindow;
 extern CGKeyCode keyMap[128]; // for dvorak support
